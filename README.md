@@ -1,171 +1,148 @@
----
 # Face Detection and Recognition with YOLOv8 and FaceNet-PyTorch
 
-This project implements a robust face detection and recognition pipeline using YOLOv8 for face-keypoint detection and the FaceNet-PyTorch library for face recognition. The system identifies individuals in a video using pre-recorded images in a database. Additionally, it uses a buffer mechanism to improve recognition accuracy by voting across consecutive frames.
----
+This project combines YOLOv8 face-keypoint detection with FaceNet-PyTorch embeddings to recognize people from a webcam feed. The notebook builds a face database from local images, detects faces in real time, extracts embeddings, and compares them with cosine similarity. A second pipeline adds ID-based buffering to stabilize recognition across consecutive frames.
 
-## Table of Contents
+## What Is Included
 
-- [Overview](#overview)
-- [Features](#features)
-- [Requirements](#requirements)
-- [Installation](#installation)
-- [Usage](#usage)
-- [Pipeline Details](#pipeline-details)
-  - [Face Detection with YOLOv8](#face-detection-with-yolov8)
-  - [Face Recognition with FaceNet-PyTorch](#face-recognition-with-facenet-pytorch)
-  - [Buffer Mechanism for Robust Recognition](#buffer-mechanism-for-robust-recognition)
-- [Demo](#demo)
-- [Directory Structure](#directory-structure)
-- [Acknowledgments](#acknowledgments)
+- `facedetect.ipynb` with the full end-to-end pipeline.
+- `yolov8n-face-keypoints.pt` for face detection and tracking.
+- A bundled `facenet-pytorch/` copy for local FaceNet support.
+- `database/` for reference images of known people.
+- `result-videos/` for output demos and saved results.
 
----
+## Model Information
 
-## Overview
+### Face Detector
 
-This repository demonstrates a system for detecting and recognizing faces from video footage. The project includes:
+- Model: YOLOv8 face-keypoint model
+- Weights: `yolov8n-face-keypoints.pt`
+- Purpose: detect faces and provide bounding boxes/keypoints for each face in the frame
+- Runtime: moved to CUDA when available, otherwise CPU
 
-- **Face Detection**: Using YOLOv8 with face-keypoint pretrained weights to detect facial landmarks.
-- **Face Recognition**: Using FaceNet-PyTorch and InceptionResNetV1 with VGGFace2 pretrained weights to extract face embeddings and match identities.
-- **Buffer Mechanism**: Reduces misidentifications by voting across consecutive frames of the same detected face.
+### Face Recognizer
 
-The repository provides a sample dataset and an 8-second CCTV video of two individuals visiting a subway wagon for demonstration purposes.
+- Model: `InceptionResnetV1`
+- Pretrained weights: `vggface2`
+- Input size: `160 x 160`
+- Output: normalized face embedding vectors
+- Matching method: cosine similarity between the live face embedding and database embeddings
 
----
+### Preprocessing
 
-## Features
+- Database images are read from `database/`
+- Images are resized to `160 x 160`
+- Images are converted to tensors and normalized with mean/std of `0.5`
+- Each embedding is normalized before being stored in the database tensor
 
-- Detects faces and tracks their motion using YOLOv8 with face-keypoint pretrained weights.
-- Extracts facial embeddings with FaceNet-PyTorch using VGGFace2 pretrained weights.
-- Recognizes individuals by comparing embeddings against a database using cosine similarity.
-- Implements a buffer mechanism to improve recognition accuracy.
-- Includes a ready-to-use notebook for step-by-step execution.
+### Recognition Logic
 
----
+- If the best cosine similarity is at least `0.6`, the matched person name is used
+- Otherwise the face is labeled `Unknown`
+- The buffered pipeline stores recent labels per tracked face ID and uses majority voting over the last `5` labels
 
-## Requirements
+## Setup
 
-- **Python**: 3.8+
-- **Libraries**:
-  - PyTorch
-  - FaceNet-PyTorch
-  - Ultralytics (YOLOv8)
-  - OpenCV
-  - NumPy
-- **Hardware**: A GPU is recommended for faster processing.
+### Requirements
 
----
+- Python 3.8 or newer
+- PyTorch
+- torchvision
+- ultralytics
+- facenet-pytorch
+- opencv-python
+- numpy
+- pillow
+- Jupyter Notebook or VS Code with the Jupyter extension
 
-## Installation
+### Recommended Environment
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/erfan-mtzv/Face-Detection-and-Recognition-with-YOLOv8-and-FaceNet-PyTorch.git
-   cd Face-Detection-and-Recognition-with-YOLOv8-and-FaceNet-PyTorch
-   ```
-2. Install the required libraries
-
-3. Clone the FaceNet-PyTorch repository:
-   ```bash
-   git clone https://github.com/timesler/facenet-pytorch.git
-   ```
-
-### Local `.venv` setup on macOS / VS Code
-
-If you are running the notebook locally, activate the virtual environment from the project root with:
+If you are running this locally on macOS, create and activate a virtual environment from the project root:
 
 ```bash
+python3 -m venv .venv
 source .venv/bin/activate
 ```
 
-If the notebook kernel does not show up in VS Code, register the environment as a Jupyter kernel:
+Install the dependencies:
 
 ```bash
-.venv/bin/python -m pip install ipykernel
+pip install torch torchvision ultralytics facenet-pytorch opencv-python numpy pillow jupyter ipykernel
+```
+
+If VS Code does not show the environment as a notebook kernel, register it:
+
+```bash
 .venv/bin/python -m ipykernel install --user --name face-recog --display-name "Python (.venv)"
 ```
 
-Then open `face_detection_recognition.ipynb` and select the `Python (.venv)` kernel.
+## How To Run
 
----
+1. Open `facedetect.ipynb` in VS Code or Jupyter.
+2. Select the `.venv` kernel if you created one.
+3. Run the notebook cells in order.
+4. Make sure `database/` contains images named after the person they belong to, for example `person_1.jpg`.
+5. Start the webcam pipeline cell.
+6. Press `q` in the OpenCV window to stop the webcam.
 
-## Usage
+## Notebook Workflow
 
-1. Open the Jupyter Notebook provided in the repository.
-2. Follow the notebook's steps to:
-   - Detect faces in the video using YOLOv8.
-   - Extract embeddings for the detected faces.
-   - Recognize identities from the video using the database.
-   - Compare results with and without the buffer mechanism.
-3. View the results, including:
-   - The **video result without buffer** mode.
-   - The **video result with buffer** mode.
+### 1. Load Libraries
 
----
+The notebook imports PyTorch, torchvision transforms, OpenCV, PIL, NumPy, the YOLO model, and FaceNet-PyTorch.
 
-## Pipeline Details
+### 2. Load Models
 
-### Face Detection with YOLOv8
+The notebook creates the device with:
 
-- Utilizes YOLOv8 with face-keypoint pretrained weights.
-- Detects five keypoints per face: both eyes, nose, and two edges of the lips.
-- Tracks faces across video frames.
-
-### Face Recognition with FaceNet-PyTorch
-
-- Uses InceptionResNetV1 with VGGFace2 pretrained weights.
-- Extracts 512-dimensional embedding vectors for detected faces.
-- Matches embeddings with a prebuilt database using cosine similarity:
-
-  **Cosine Similarity Formula**:
-
-$\text{Similarity} = \frac{\text{Embedding}_1 \cdot \text{Embedding}_2}{\|\text{Embedding}_1\| \|\text{Embedding}_2\|}$
-
-### Buffer Mechanism for Robust Recognition
-
-- Buffers consecutive frames of a detected face ID.
-- Votes across `n` frames to assign the final identity.
-- Reduces misidentifications and improves accuracy.
-
----
-
-## Demo
-
-The repository includes:
-
-- A **video**: CCTV footage of two individuals (8 seconds).
-- A **database**: Contains images of Kathy Hochul (4 images) and Janno Lieber (2 images).
-- The Jupyter Notebook with step-by-step instructions.
-
-### Demo Videos
-
-#### Without Buffer
-
-![](https://github.com/erfan-mtzv/Face-Detection-and-Recognition-with-YOLOv8-and-FaceNet-PyTorch/blob/main/result-videos/without-buffer-result.gif)
-
-#### With Buffer (buffer_size=5)
-
-![](https://github.com/erfan-mtzv/Face-Detection-and-Recognition-with-YOLOv8-and-FaceNet-PyTorch/blob/main/result-videos/buffer-result.gif)
-
----
-
-## Directory Structure
-
-```
-📁 face_detection_recognition/
-├── 📂 database/               # Database with images of known individuals
-├── 📂 result-videos/          # Results of the pipeline
-├── 📄 face_detection_recognition.ipynb # Jupyter Notebook
-├── 📄 subway.mp4              # A sample input 8-second video
-└── 📜 README.md               # Project README
+```python
+device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
 ```
 
----
+It then loads:
+
+```python
+face_detector = YOLO('yolov8n-face-keypoints.pt')
+face_recognizer = InceptionResnetV1(pretrained='vggface2').eval().to(device)
+```
+
+### 3. Build the Face Database
+
+Each image in `database/` is converted into a normalized embedding and stored in a tensor named `Data_Base`. The notebook also extracts a readable person name from the file name.
+
+### 4. Run Live Recognition
+
+For each webcam frame, the notebook:
+
+- Detects faces with YOLOv8
+- Crops each detected face
+- Generates a FaceNet embedding
+- Computes cosine similarity against the database
+- Draws the label and bounding box on the frame
+
+### 5. Run Buffered Recognition
+
+The second webcam pipeline keeps a short label history per face ID using `deque(maxlen=5)`. Once the buffer fills, the most common label is shown to reduce frame-to-frame flicker.
+
+## Project Layout
+
+```text
+.
+├── facedetect.ipynb
+├── README.md
+├── yolov8n-face-keypoints.pt
+├── database/
+├── facenet-pytorch/
+└── result-videos/
+```
+
+## Notes
+
+- The notebook uses OpenCV webcam capture, so macOS camera permission may be required the first time you run it.
+- The YOLO detection confidence threshold in the notebook is `0.6`.
+- The similarity threshold in the notebook is also `0.6`.
+- The buffered version uses `buffer_size = 5`.
 
 ## Acknowledgments
 
-- [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics) for face detection and tracking.
-- [FaceNet-PyTorch](https://github.com/timesler/facenet-pytorch) for face recognition.
-- Inspiration from real-world use cases in video surveillance and identity management systems.
-
----
+- [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics)
+- [FaceNet-PyTorch](https://github.com/timesler/facenet-pytorch)
